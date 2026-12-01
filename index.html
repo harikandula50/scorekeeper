@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Score Keeper</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191c22" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Score Keeper">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{
+  --bg:#f4f5f7; --card:#fff; --ink:#1c1f24; --muted:#6b7280; --line:#e3e6ea;
+  --accent:#2563eb; --accent-ink:#fff; --lead:#dcfce7; --lead-ink:#166534; --high:#fee2e2; --high-ink:#991b1b; --danger:#dc2626;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f1115; --card:#191c22; --ink:#e8eaed; --muted:#9aa0a6; --line:#2a2e36;
+    --accent:#3b82f6; --lead:#14301f; --lead-ink:#86efac; --high:#3a1616; --high-ink:#fca5a5; --danger:#f87171; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+  font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;
+  padding:10px 8px 8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{flex:1;margin:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.round-badge{color:var(--muted);font-size:14px;white-space:nowrap}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--line);color:var(--ink)}
+button:disabled{opacity:.45}
+button.primary{background:var(--accent);color:var(--accent-ink);font-weight:600}
+button.danger{background:transparent;color:var(--danger)}
+button.icon{padding:8px 12px;font-size:20px;line-height:1;background:transparent}
+main{padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+
+/* grid: columns share the screen width; scroll sideways only past ~7 players */
+table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
+th,td{padding:9px 3px;text-align:center;border-bottom:1px solid var(--line);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+col.num{width:30px}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1;background:var(--card);
+  color:var(--muted);font-size:12px;border-right:1px solid var(--line)}
+thead th{font-weight:600;font-size:15px;cursor:pointer}
+tr.total td{font-size:19px;font-weight:700}
+td.lead,th.lead{background:var(--lead);color:var(--lead-ink)}
+td.high,th.high{background:var(--high);color:var(--high-ink)}
+tbody td{cursor:pointer}
+tr.entry td{padding:5px 2px}
+tr.entry input{width:100%;min-width:0;padding:10px 2px;font:inherit;font-size:17px;text-align:center;
+  border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+tr.entry input:focus{outline:2px solid var(--accent);border-color:transparent}
+table.tight thead th{font-size:13px}
+table.tight tr.total td{font-size:16px}
+table.tight tbody td{font-size:14px}
+table.tight tr.entry input{font-size:15px;padding:9px 0}
+
+.actions{display:flex;gap:8px;margin-top:10px}
+.actions .primary{flex:1;padding:14px}
+.hint{color:var(--muted);font-size:13px;margin:10px 2px 0}
+.empty{padding:32px 16px;text-align:center;color:var(--muted);white-space:normal}
+
+/* sheets */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:flex-end;justify-content:center}
+.scrim.open{display:flex}
+.sheet{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 12px;font-size:18px}
+.sheet .row{display:flex;gap:8px;margin-top:12px}
+.sheet .row button{flex:1}
+.sheet input{width:100%;padding:12px;font:inherit;font-size:18px;
+  border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.menu button{display:block;width:100%;text-align:left;margin-bottom:6px;background:var(--bg)}
+.msg{color:var(--muted);margin:0 0 8px}
+
+/* history */
+.hgame{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.hhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;cursor:pointer}
+.hdate{font-weight:600}
+.hmeta{color:var(--muted);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{padding:3px 9px;border-radius:999px;background:var(--bg);font-size:14px}
+.chip.lead{background:var(--lead);color:var(--lead-ink)}
+.chip.high{background:var(--high);color:var(--high-ink)}
+.hdetail{display:none;margin-top:10px}
+.hgame.open .hdetail{display:block}
+.hdetail table{font-size:13px}
+.hdetail th,.hdetail td{padding:5px 2px}
+.hdetail .row button{padding:8px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;
+  background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;
+  transition:opacity .2s, transform .2s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Score Keeper</h1>
+  <span class="round-badge" id="badge"></span>
+  <button class="icon" id="menuBtn" aria-label="Menu">&#9776;</button>
+</header>
+
+<main>
+  <div class="wrap"><table id="grid"></table></div>
+  <div class="actions">
+    <button class="primary" id="addRound">Add round</button>
+    <button id="undo">Undo</button>
+  </div>
+  <p class="hint">Tap a name to rename or remove a player. Tap a score to change it.</p>
+</main>
+
+<div class="scrim" id="menu">
+  <div class="sheet menu">
+    <h2>Menu</h2>
+    <button id="mAdd">Add player</button>
+    <button id="mNew">New game (keep players)</button>
+    <button id="mHist">Game history</button>
+    <button id="mReset">Reset players to default</button>
+    <div class="row"><button id="mClose">Close</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="hist">
+  <div class="sheet">
+    <h2>Game history</h2>
+    <div id="hList"></div>
+    <div class="row"><button id="hClose">Close</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="dlg">
+  <div class="sheet">
+    <h2 id="dTitle"></h2>
+    <p class="msg" id="dMsg"></p>
+    <input id="dInput">
+    <div class="row" id="dExtra"></div>
+    <div class="row">
+      <button id="dCancel">Cancel</button>
+      <button class="primary" id="dOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var KEY = "scorekeeper.v2", HKEY = "scorekeeper.history";
+  var DEFAULT_NAMES = ["Hari","Radhika","Kumar","Venky","Harshika","Rajesh"];
+  var MAX_UNDO = 30, MAX_HISTORY = 200;
+
+  function load(k, d){ try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch(e){ return d; } }
+  function store(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+  function fresh(){ return {players: DEFAULT_NAMES.map(function(n){ return {name:n}; }), rounds: []}; }
+
+  // S: current game {players:[{name}], rounds:[[score per player]], started}
+  // H: finished games, newest first
+  // U: undo stack of {label, S, H|null}, kept in memory only (copies of history could overflow storage)
+  var S = load(KEY, null) || fresh();
+  if (!S.started) S.started = Date.now();
+  var H = load(HKEY, []), U = [];
+  try { localStorage.removeItem("scorekeeper.undo"); } catch(e){}
+  var draft = [];
+
+  function save(){ store(KEY, S); store(HKEY, H); }
+  // Run a change that can be undone. label is shown when it's undone.
+  function change(label, fn, touchesHistory){
+    U.push({label: label, S: clone(S), H: touchesHistory ? clone(H) : null});
+    if (U.length > MAX_UNDO) U.shift();
+    fn(); save(); render();
+  }
+
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function totalsOf(g){ return g.players.map(function(_,p){ return g.rounds.reduce(function(a,r){ return a + (Number(r[p])||0); },0); }); }
+  function extremes(t, hasRounds){
+    if (!hasRounds || t.length < 2) return {lo:null, hi:null};
+    var lo = Math.min.apply(null,t), hi = Math.max.apply(null,t);
+    return lo === hi ? {lo:null, hi:null} : {lo:lo, hi:hi};
+  }
+  function clsFor(v, x){ return v===x.lo ? "lead" : v===x.hi ? "high" : ""; }
+
+  var toastTimer;
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2200);
+  }
+
+  // Builds a score table for a game (used by the main grid and history).
+  function tableHTML(g, withEntry){
+    var t = totalsOf(g), x = extremes(t, g.rounds.length), n = g.players.length;
+    var h = '<colgroup><col class="num">';
+    for (var c=0;c<n;c++) h += "<col>";
+    h += '</colgroup><thead><tr><th>#</th>';
+    g.players.forEach(function(p,i){ h += '<th data-p="'+i+'" class="'+clsFor(t[i],x)+'">'+esc(p.name)+"</th>"; });
+    h += '</tr></thead><tbody><tr class="total"><td>Σ</td>';
+    t.forEach(function(v){ h += '<td class="'+clsFor(v,x)+'">'+v+"</td>"; });
+    h += "</tr>";
+    g.rounds.forEach(function(r,ri){
+      h += "<tr><td>"+(ri+1)+"</td>";
+      for (var p=0;p<n;p++){ var v = r[p]; h += '<td data-r="'+ri+'" data-p="'+p+'">'+(v==null?"–":v)+"</td>"; }
+      h += "</tr>";
+    });
+    if (withEntry){
+      h += '<tr class="entry"><td>'+(g.rounds.length+1)+"</td>";
+      for (var q=0;q<n;q++) h += '<td><input type="number" inputmode="numeric" data-e="'+q+'" value="'+(draft[q]==null?"":esc(draft[q]))+'"></td>';
+      h += "</tr>";
+    }
+    return h + "</tbody>";
+  }
+
+  // Column sizing only: never rebuilds the table, so a focused score box keeps the keyboard open.
+  function layout(){
+    var n = S.players.length, grid = $("grid");
+    // Share the width; below ~50px per column, switch to a horizontal scroll.
+    var avail = grid.parentNode.clientWidth - 30, per = n ? avail / n : avail;
+    grid.style.minWidth = per < 50 ? (30 + n*50) + "px" : "";
+    grid.classList.toggle("tight", per < 64);
+  }
+  function render(){
+    var n = S.players.length, grid = $("grid");
+    layout();
+    grid.innerHTML = n ? tableHTML(S, true)
+      : '<tbody><tr><td class="empty" style="position:static">No players yet. Open the menu to add one.</td></tr></tbody>';
+    $("badge").textContent = S.rounds.length ? S.rounds.length + (S.rounds.length===1?" round":" rounds") : "";
+    $("undo").disabled = !U.length;
+  }
+  // The on-screen keyboard changes the window height; only a width change (e.g. rotating) needs new sizing.
+  var lastW = window.innerWidth;
+  window.addEventListener("resize", function(){
+    if (window.innerWidth === lastW) return;
+    lastW = window.innerWidth; layout();
+  });
+
+  // ---- entering scores
+  $("grid").addEventListener("input", function(e){
+    var p = e.target.getAttribute("data-e"); if (p===null) return;
+    draft[p] = e.target.value;
+  });
+  $("grid").addEventListener("keydown", function(e){
+    if (e.key !== "Enter") return;
+    var p = e.target.getAttribute("data-e"); if (p===null) return;
+    e.preventDefault();
+    var next = document.querySelector('[data-e="'+(Number(p)+1)+'"]');
+    if (next) next.focus(); else addRound();
+  });
+
+  function addRound(){
+    var n = S.players.length; if (!n) return;
+    var row = [], missing = 0;
+    for (var p=0;p<n;p++){
+      var raw = draft[p], v = (raw==null||raw==="") ? NaN : Number(raw);
+      if (isNaN(v)) { missing++; v = 0; }
+      row.push(v);
+    }
+    if (missing === n) { var f = document.querySelector('[data-e="0"]'); if (f) f.focus(); return; }
+    var commit = function(){ change("round "+(S.rounds.length+1), function(){ S.rounds.push(row); draft = []; }); };
+    if (missing) dialog({title:"Missing scores", msg: missing+" player"+(missing>1?"s have":" has")+" no score. Count as 0?", ok:"Add round", onOk: commit});
+    else commit();
+  }
+  $("addRound").onclick = addRound;
+
+  $("undo").onclick = function(){
+    var u = U.pop(); if (!u) return;
+    S = u.S; if (u.H) H = u.H; draft = []; save(); render();
+    toast("Undid " + u.label);
+  };
+
+  // ---- tap a name or a score
+  $("grid").addEventListener("click", function(e){
+    var cell = e.target.closest("th,td"); if (!cell) return;
+    var p = cell.getAttribute("data-p"), r = cell.getAttribute("data-r");
+    if (p===null) return; p = Number(p);
+    if (r!==null){
+      r = Number(r);
+      dialog({title:S.players[p].name+" – round "+(r+1), input:"number", value:S.rounds[r][p], ok:"Save",
+        onOk:function(v){ var x = Number(v); if (v===""||isNaN(x)) return false;
+          if (x !== S.rounds[r][p]) change("score change", function(){ S.rounds[r][p]=x; }); }});
+    } else if (cell.tagName === "TH"){
+      dialog({title:"Player", input:"text", value:S.players[p].name, ok:"Save",
+        extra:[{label:"Remove player", cls:"danger", fn:function(){
+          var name = S.players[p].name;
+          change("removing "+name, function(){ S.players.splice(p,1); S.rounds.forEach(function(r){ r.splice(p,1); }); draft.splice(p,1); });
+          toast(name+" removed. Tap Undo to bring back.");
+        }}],
+        onOk:function(v){ v=v.trim().slice(0,20); if(!v) return false;
+          if (v !== S.players[p].name) change("rename", function(){ S.players[p].name=v; }); }});
+    }
+  });
+
+  // ---- menu
+  function open(id, o){ $(id).classList.toggle("open", o); }
+  $("menuBtn").onclick = function(){ open("menu", true); };
+  $("mClose").onclick = function(){ open("menu", false); };
+  $("mAdd").onclick = function(){
+    open("menu", false);
+    dialog({title:"Add player", input:"text", value:"Player "+(S.players.length+1), ok:"Add",
+      onOk:function(v){ v=v.trim().slice(0,20); if(!v) return false;
+        change("adding "+v, function(){ S.players.push({name:v}); S.rounds.forEach(function(r){ r.push(0); }); }); }});
+  };
+  function archiveCurrent(){
+    if (!S.rounds.length) return;
+    H.unshift({started:S.started, ended:Date.now(), players:clone(S.players), rounds:clone(S.rounds)});
+    if (H.length > MAX_HISTORY) H.length = MAX_HISTORY;
+  }
+  $("mNew").onclick = function(){
+    open("menu", false);
+    if (!S.rounds.length) { toast("No rounds yet. This is already a new game."); return; }
+    dialog({title:"Start a new game?", msg:"This game is saved to Game history. Players stay.", ok:"New game",
+      onOk:function(){ change("new game", function(){ archiveCurrent(); S.rounds=[]; S.started=Date.now(); draft=[]; }, true); toast("Saved to history"); }});
+  };
+  $("mReset").onclick = function(){
+    open("menu", false);
+    dialog({title:"Reset players?", msg:"Players go back to the default list. Any rounds in this game are saved to Game history first.", ok:"Reset",
+      onOk:function(){ change("reset", function(){ archiveCurrent(); S=fresh(); S.started=Date.now(); draft=[]; }, true); }});
+  };
+
+  // ---- history
+  function fmtDate(ms){
+    var d = new Date(ms);
+    return d.toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric", year: d.getFullYear()===new Date().getFullYear()?undefined:"numeric"})
+      + ", " + d.toLocaleTimeString(undefined,{hour:"numeric", minute:"2-digit"});
+  }
+  function renderHistory(){
+    if (!H.length){ $("hList").innerHTML = '<p class="msg">No finished games yet. Games are saved here when you start a new game.</p>'; return; }
+    $("hList").innerHTML = H.map(function(g,i){
+      var t = totalsOf(g), x = extremes(t, g.rounds.length);
+      var order = t.map(function(v,p){ return p; }).sort(function(a,b){ return t[a]-t[b]; });
+      var chips = order.map(function(p){ return '<span class="chip '+clsFor(t[p],x)+'">'+esc(g.players[p].name)+" "+t[p]+"</span>"; }).join("");
+      return '<div class="hgame" data-h="'+i+'"><div class="hhead"><span class="hdate">'+fmtDate(g.ended)+'</span><span class="hmeta">'+
+        g.rounds.length+(g.rounds.length===1?" round":" rounds")+' ▾</span></div><div class="chips">'+chips+'</div>'+
+        '<div class="hdetail"><div class="wrap"><table>'+tableHTML(g,false)+'</table></div>'+
+        '<div class="row"><button data-act="resume">Continue this game</button><button class="danger" data-act="del">Delete</button></div></div></div>';
+    }).join("");
+  }
+  $("mHist").onclick = function(){ open("menu", false); renderHistory(); open("hist", true); };
+  $("hClose").onclick = function(){ open("hist", false); };
+  $("hList").addEventListener("click", function(e){
+    var box = e.target.closest(".hgame"); if (!box) return;
+    var i = Number(box.getAttribute("data-h")), act = e.target.getAttribute("data-act");
+    if (act === "del"){
+      change("delete", function(){ H.splice(i,1); }, true); renderHistory(); toast("Game deleted. Tap Undo to restore.");
+    } else if (act === "resume"){
+      dialog({title:"Continue this game?", msg: S.rounds.length ? "The current game is saved to history first." : "", ok:"Continue",
+        onOk:function(){ change("continue", function(){ var g = H.splice(i,1)[0]; archiveCurrent(); S = {players:g.players, rounds:g.rounds, started:g.started}; draft=[]; }, true);
+          open("hist", false); }});
+    } else if (e.target.closest(".hhead") || e.target.closest(".chips")){
+      box.classList.toggle("open");
+    }
+  });
+
+  // ---- generic dialog
+  var cur = null;
+  function dialog(o){
+    cur = o;
+    $("dTitle").textContent = o.title || "";
+    $("dMsg").textContent = o.msg || ""; $("dMsg").style.display = o.msg ? "" : "none";
+    var inp = $("dInput");
+    if (o.input){ inp.type = o.input; inp.value = (o.value==null?"":o.value); inp.style.display=""; }
+    else inp.style.display = "none";
+    if (o.input === "number") inp.setAttribute("inputmode","numeric"); else inp.removeAttribute("inputmode");
+    var ex = $("dExtra"); ex.innerHTML = "";
+    (o.extra||[]).forEach(function(b){ var el=document.createElement("button"); el.textContent=b.label; el.className=b.cls||"";
+      el.onclick=function(){ closeDlg(); b.fn(); }; ex.appendChild(el); });
+    ex.style.display = (o.extra&&o.extra.length) ? "" : "none";
+    $("dOk").textContent = o.ok || "OK";
+    open("dlg", true);
+    if (o.input) setTimeout(function(){ inp.focus(); inp.select(); }, 50);
+  }
+  function closeDlg(){ open("dlg", false); cur = null; }
+  $("dCancel").onclick = closeDlg;
+  $("dOk").onclick = function(){ if (!cur) return; var o=cur; if (o.onOk && o.onOk($("dInput").value) === false) return; if (cur===o) closeDlg(); };
+  $("dInput").addEventListener("keydown", function(e){ if (e.key==="Enter"){ e.preventDefault(); $("dOk").click(); } });
+
+  // tap outside a sheet closes it
+  ["menu","hist","dlg"].forEach(function(id){
+    $(id).addEventListener("click", function(e){ if (e.target.id===id){ if (id==="dlg") closeDlg(); else open(id,false); } });
+  });
+
+  // ---- Escape closes the top sheet
+  function closeTop(){
+    if ($("dlg").classList.contains("open")) { closeDlg(); return true; }
+    if ($("hist").classList.contains("open")) { open("hist", false); return true; }
+    if ($("menu").classList.contains("open")) { open("menu", false); return true; }
+    return false;
+  }
+  document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeTop(); });
+
+  render();
+})();
+</script>
+<script>
+// Offline support: cache the app so it opens without internet after the first visit.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+}
+// Ask the browser to keep this app's saved data even when storage is low.
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
+</script>
+</body>
+</html>
